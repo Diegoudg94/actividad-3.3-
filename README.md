@@ -1,53 +1,29 @@
 # Inventario Web
 
-Aplicación universitaria básica para consultar, agregar, editar y eliminar productos ficticios. Está hecha con Laravel 13, PHP 8.3 o superior, Blade, Eloquent, MySQL, HTML5 y Bootstrap 5 por CDN. No requiere Node.js, NPM ni Vite.
+Aplicación Laravel 13 para consultar, agregar, editar y eliminar productos. Usa PHP 8.3 o superior, Blade, Eloquent, SQLite y Bootstrap 5 por CDN. No requiere Node.js ni servicios de base de datos externos.
 
-## Ejecución local en macOS
+## Ejecución local
 
-Requisitos: PHP 8.3 o superior con `pdo_mysql`, Composer 2 y MySQL. Se pueden instalar con Homebrew (`brew install php composer mysql`). Inicia MySQL con `brew services start mysql` y crea la base de datos:
-
-```bash
-mysql -u root -p -e 'CREATE DATABASE inventario_web CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'
-```
-
-Desde la carpeta del proyecto, ejecuta:
+Se necesita PHP con `pdo_sqlite` y Composer 2. Desde la carpeta del proyecto:
 
 ```bash
 composer install
 cp .env.example .env
 php artisan key:generate
-```
-
-Edita `.env` con el usuario y contraseña de tu MySQL local. Conserva `DB_CONNECTION=mysql`, `SESSION_DRIVER=file`, `CACHE_STORE=file` y `QUEUE_CONNECTION=sync`. Nunca publiques `.env` ni la clave de la aplicación.
-
-```bash
-php artisan migrate
-php artisan db:seed --class=ProductoSeeder
+mkdir -p database
+touch database/database.sqlite
+php artisan migrate --force
+php artisan db:seed
 php artisan serve
 ```
 
-Abre `http://127.0.0.1:8000`. El seeder inserta cinco productos ficticios; ejecútalo **una sola vez** en cada base de datos para evitar duplicados. Para comprobar las operaciones CRUD sin modificar MySQL, ejecuta `./vendor/bin/phpunit tests/Feature/ProductoCrudTest.php`; las pruebas usan SQLite en memoria.
-
-## Subir a GitHub
-
-Crea un repositorio vacío en GitHub. Luego, en esta carpeta:
-
-```bash
-git init
-git add .
-git commit -m "Crear Inventario Web"
-git branch -M main
-git remote add origin https://github.com/TU_USUARIO/inventario-web.git
-git push -u origin main
-```
-
-Sustituye `TU_USUARIO` por tu cuenta. El archivo `.gitignore` excluye `.env`, `vendor` y archivos temporales; `composer.lock` sí debe quedar en Git.
+Abre `http://127.0.0.1:8000`. El seeder agrega los cinco productos de ejemplo que falten y conserva los existentes. La configuración predeterminada usa SQLite, archivos para caché y sesiones, y cola síncrona.
 
 ## Despliegue en Railway
 
-1. En Railway, crea un proyecto con **Deploy from GitHub repo** y selecciona el repositorio. Railway detecta Laravel y lo ejecuta mediante su construcción nativa; no se necesita Dockerfile ni comando de NPM.
-2. En el mismo proyecto, agrega una base de datos MySQL con **+ New → Database → MySQL**. Deben quedar exactamente dos servicios: la aplicación y MySQL.
-3. En el servicio de la aplicación, agrega estas variables. Genera el valor de `APP_KEY` con `php artisan key:generate --show` en tu equipo y pega la salida completa. En `APP_URL`, coloca el dominio público completo una vez generado.
+1. Sube este repositorio a GitHub y crea **un servicio** en Railway desde el repositorio. Usa Railpack como constructor y deja vacío **Custom Start Command** para que ejecute el archivo `start-container.sh` de la raíz. El servidor de Railpack escucha en todas las interfaces (`0.0.0.0`) y en `PORT`, el puerto que asigna Railway.
+2. Agrega un **volumen persistente** al servicio con ruta de montaje `/app/data`. El archivo SQLite quedará en `/app/data/database.sqlite`. El script detiene el arranque si falta el volumen o si `DB_DATABASE` apunta fuera de él, para evitar crear una base efímera. No montes el volumen sobre `/app/database`, ya que ocultaría las migraciones del proyecto. Railway no monta volúmenes durante el build ni los comandos de predespliegue.
+3. Configura estas variables en el servicio. Genera `APP_KEY` localmente con `php artisan key:generate --show`; conserva el mismo valor en todos los reinicios. En `APP_URL`, usa el dominio que generes en **Settings → Networking → Generate Domain**.
 
 ```env
 APP_NAME="Inventario Web"
@@ -55,32 +31,21 @@ APP_ENV=production
 APP_DEBUG=false
 APP_KEY=base64:PEGA_AQUI_TU_CLAVE
 APP_URL=https://TU_DOMINIO.up.railway.app
-
-DB_CONNECTION=mysql
-DB_HOST=${{MySQL.MYSQLHOST}}
-DB_PORT=${{MySQL.MYSQLPORT}}
-DB_DATABASE=${{MySQL.MYSQLDATABASE}}
-DB_USERNAME=${{MySQL.MYSQLUSER}}
-DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
-
-SESSION_DRIVER=file
+DB_CONNECTION=sqlite
+DB_DATABASE=/app/data/database.sqlite
 CACHE_STORE=file
+SESSION_DRIVER=file
 QUEUE_CONNECTION=sync
 LOG_CHANNEL=stderr
 ```
 
-El prefijo `MySQL` en las referencias debe coincidir **exactamente** con el nombre que Railway muestra para el servicio de la base de datos. Si el servicio tiene otro nombre, reemplaza `MySQL` por ese nombre en las cinco referencias. Mantén `APP_DEBUG=false` en producción.
+4. Deja vacío **Pre-deploy Command**. El script de arranque limpia la configuración cacheada, prepara SQLite y ejecuta `php artisan migrate --force` con el volumen ya montado. Este comando aplica solo migraciones pendientes: no borra productos ni ejecuta seeders. Después inicia FrankenPHP con la configuración Caddy de Railpack, que utiliza `PORT`.
+5. Si quieres los productos de ejemplo, ejecuta `php artisan db:seed --force` dentro del servicio una vez desplegado. El seeder se puede repetir sin crear filas duplicadas para los nombres de ejemplo. No uses `migrate:fresh` ni `migrate:refresh` en producción.
 
-4. En **Settings → Deploy → Pre-deploy Command** del servicio Laravel, configura `php artisan migrate --force`. Este comando aplica solo las migraciones pendientes; no borra datos existentes.
-5. Despliega la aplicación. En **Settings → Networking**, pulsa **Generate Domain**. Copia la URL `https://...` a `APP_URL` y vuelve a desplegar si Railway lo solicita.
-6. Si quieres los cinco productos de ejemplo en Railway, instala e inicia sesión en Railway CLI, vincula el proyecto con `railway link` y ejecuta **una sola vez**:
+Antes de desplegar una aplicación que ya tenga productos en otro archivo SQLite, copia ese archivo al volumen y usa su ruta en `DB_DATABASE`. Un volumen nuevo comienza con una base vacía.
 
-```bash
-railway ssh --service NOMBRE_DEL_SERVICIO_LARAVEL -- php artisan db:seed --class=ProductoSeeder --force
-```
+El archivo `.env` está excluido de Git por `.gitignore`. Configura secretos directamente en las variables de Railway y revisa con `git ls-files .env` que el archivo no esté versionado antes de publicar.
 
-Sustituye `NOMBRE_DEL_SERVICIO_LARAVEL` por el nombre real del servicio de la aplicación. El comando se ejecuta dentro del servicio desplegado y puede alcanzar la base de datos privada. **No** agregues el seeder al comando de predespliegue, pues repetiría los productos. No uses `migrate:fresh` en producción.
+Para verificar localmente el CRUD, ejecuta `./vendor/bin/phpunit`; las pruebas usan SQLite en memoria.
 
-Fuentes oficiales: [guía de Laravel en Railway](https://railway.com/guides/laravel), [MySQL en Railway](https://docs.railway.com/databases/mysql), [comando de predespliegue](https://docs.railway.com/deployments/pre-deploy-command) y [Railway SSH](https://docs.railway.com/cli/ssh).
-
-# actividad-3.3-
+Referencias: [Railpack para PHP/Laravel](https://railpack.com/languages/php/), [volúmenes en Railway](https://docs.railway.com/volumes), [comando de arranque](https://docs.railway.com/deployments/start-command).

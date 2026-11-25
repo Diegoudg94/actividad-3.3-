@@ -9,7 +9,6 @@ class ProductoSeeder extends Seeder
 {
     public function run(): void
     {
-        // Ejecutar una sola vez en cada base de datos.
         foreach ([
             ['nombre' => 'Cuaderno', 'descripcion' => 'Cuaderno de 100 hojas', 'precio' => 45.50, 'cantidad' => 20],
             ['nombre' => 'Lápiz', 'descripcion' => 'Lápiz de grafito HB', 'precio' => 8.00, 'cantidad' => 50],
@@ -17,7 +16,10 @@ class ProductoSeeder extends Seeder
             ['nombre' => 'Regla', 'descripcion' => 'Regla de plástico de 30 cm', 'precio' => 18.90, 'cantidad' => 15],
             ['nombre' => 'Carpeta', 'descripcion' => 'Carpeta tamaño carta', 'precio' => 32.00, 'cantidad' => 25],
         ] as $datos) {
-            Producto::create($datos);
+            Producto::firstOrCreate(
+                ['nombre' => $datos['nombre']],
+                $datos,
+            );
         }
     }
 }

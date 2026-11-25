@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Producto;
+use Database\Seeders\ProductoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -49,5 +50,16 @@ class ProductoCrudTest extends TestCase
         ])->assertRedirect('/productos/create')->assertSessionHasErrors(['nombre', 'precio', 'cantidad']);
 
         $this->assertDatabaseCount('productos', 0);
+    }
+
+    public function test_el_seeder_se_puede_repetir_sin_duplicar_ni_sobrescribir_productos(): void
+    {
+        $this->seed(ProductoSeeder::class);
+        Producto::where('nombre', 'Cuaderno')->update(['cantidad' => 7]);
+
+        $this->seed(ProductoSeeder::class);
+
+        $this->assertDatabaseCount('productos', 5);
+        $this->assertDatabaseHas('productos', ['nombre' => 'Cuaderno', 'cantidad' => 7]);
     }
 }
