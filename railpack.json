@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "provider": "php",
+  "steps": {
+    "build": {
+      "commands": [
+        "mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache && chmod -R a+rw storage bootstrap/cache"
+      ]
+    }
+  },
+  "deploy": {
+    "startCommand": "/start-container.sh"
+  }
+}
